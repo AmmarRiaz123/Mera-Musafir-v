@@ -50,7 +50,7 @@ class AuthService
         
         if ($user->is_blocked) {
             throw ValidationException::withMessages([
-                'email' => ['This account has been blocked.'],
+                'email' => ['Your account has been suspended.'],
             ]);
         }
 

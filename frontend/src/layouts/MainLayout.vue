@@ -417,19 +417,32 @@ watch(requestBody, (val) => {
   if (val && val.length > MESSAGE_MAX) requestBody.value = clampMessage(val)
 })
 
-onMounted(async () => {
+async function initForUser() {
   if (!authStore.user) return
 
   socialStore.fetchConversations()
   notificationStore.start(authStore.user.id)
 
   // Agency owners get a business console in the drawer instead of the
-  // traveler-only nav, so resolve their agency up front.
+  // traveler-only nav, so resolve their agency up front. Travelers must
+  // clear any agency left over from a previous session on this tab —
+  // otherwise the drawer keeps showing the old business console.
   if (authStore.user.type === 'agency') {
     const agency = await agencyStore.fetchMyAgency()
     if (agency?.slug) agencyStore.fetchPendingCount(agency.slug)
+  } else {
+    agencyStore.myAgency = null
+    agencyStore.pendingBookings = 0
   }
-})
+}
+
+onMounted(initForUser)
+
+// The layout stays mounted across an in-app account switch (logout → login on
+// the same tab), so onMounted won't fire again. Re-run init whenever the
+// logged-in user changes so the drawer reflects the new account immediately,
+// without needing a hard reload.
+watch(() => authStore.user?.id, initForUser)
 
 const submitRequest = async () => {
   sendingRequest.value = true

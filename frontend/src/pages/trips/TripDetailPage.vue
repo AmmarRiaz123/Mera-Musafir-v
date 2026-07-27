@@ -173,7 +173,7 @@
               icon="hourglass_top" label="Awaiting approval"
             />
             <q-btn
-              v-else-if="!isHost && !isJoined && !trip.is_full && !isAgency"
+              v-else-if="!isHost && !isJoined && !trip.is_full && !isAgency && !blockedByWomenOnly"
               color="primary"
               unelevated
               :label="trip.viewer_removed ? 'Request to rejoin' : ((trip.visibility === 'invite_only' || trip.requires_approval) ? 'Request to Join' : 'Join Trip')"
@@ -182,6 +182,10 @@
               :loading="actionLoading"
               rounded
             />
+            <div v-else-if="blockedByWomenOnly && !isHost && !isJoined" class="trip-agency-note">
+              <q-icon name="favorite" size="15px" />
+              This is a women-only trip.
+            </div>
             <div v-else-if="isAgency && !isHost && !isJoined" class="trip-agency-note">
               <q-icon name="storefront" size="15px" />
               Agency accounts can't join traveller trips.
@@ -480,6 +484,15 @@ const inviteName = ref('')
 const trip = computed(() => tripStore.currentTrip)
 
 const isAgency = computed(() => authStore.user?.type === 'agency')
+
+// Women-only trips are closed to men. We only gate the button when we *know*
+// the viewer isn't female — an unknown gender falls through to the backend,
+// which answers with the friendly "women-only" message.
+const blockedByWomenOnly = computed(() =>
+  trip.value?.visibility === 'women_only' &&
+  !!authStore.user?.gender &&
+  authStore.user.gender !== 'female'
+)
 
 const isHost = computed(() => {
   if (!trip.value || !authStore.user) return false
