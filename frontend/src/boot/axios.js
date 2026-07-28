@@ -1,8 +1,12 @@
 import { boot } from 'quasar/wrappers'
 import axios from 'axios'
 
+// Base URL of the Laravel API. Configurable per environment so production
+// points at api.meramusafir.pk instead of the local dev server.
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
 const api = axios.create({
-  baseURL: 'http://localhost:8000',
+  baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json'
@@ -46,4 +50,4 @@ export default boot(({ app }) => {
   app.config.globalProperties.$api = api
 })
 
-export { api }
+export { api, API_URL }

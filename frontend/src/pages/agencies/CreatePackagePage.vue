@@ -285,7 +285,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useAgencyStore } from 'src/stores/agencyStore'
-import { api } from 'src/boot/axios'
+import { api, API_URL } from 'src/boot/axios'
 import ImageUpload from 'components/ImageUpload.vue'
 
 const router = useRouter()
@@ -345,7 +345,7 @@ const coverStyle = computed(() => {
   if (!form.cover_image) return {}
   const url = /^(https?:|data:)/.test(form.cover_image)
     ? form.cover_image
-    : `http://localhost:8000/storage/${form.cover_image}`
+    : `${API_URL}/storage/${form.cover_image}`
   return { backgroundImage: `url(${url})` }
 })
 

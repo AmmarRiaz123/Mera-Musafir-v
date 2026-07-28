@@ -47,7 +47,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useQuasar } from 'quasar'
-import { api } from 'src/boot/axios'
+import { api, API_URL } from 'src/boot/axios'
 
 const props = defineProps({
   // Stored value: a path (or absolute URL) returned by the upload endpoint.
@@ -71,7 +71,7 @@ const preview = computed(() => {
   if (localUrl.value) return localUrl.value
   const v = props.modelValue
   if (!v) return null
-  return /^(https?:|data:|\/\/)/.test(v) ? v : `http://localhost:8000/storage/${v}`
+  return /^(https?:|data:|\/\/)/.test(v) ? v : `${API_URL}/storage/${v}`
 })
 
 const pick = () => input.value?.click()
