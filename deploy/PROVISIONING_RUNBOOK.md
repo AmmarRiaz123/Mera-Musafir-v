@@ -137,7 +137,7 @@ FRONTEND_URL=https://mera-musafir.pages.dev
 REVERB_HOST=meramusafir-api.duckdns.org
 REVERB_PORT=443
 REVERB_SCHEME=https
-REVERB_APP_KEY=<invent a strong value — must match the frontend>
+REVERB_APP_KEY=mmprodkey7x2p9q4z      # already set in Cloudflare Pages — keep it
 REVERB_APP_SECRET=<invent a strong value>
 ```
 - [ ] **Change the seeded admin password** (`admin@meramusafir.com`) immediately.
