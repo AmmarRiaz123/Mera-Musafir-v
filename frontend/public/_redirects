@@ -1,0 +1,4 @@
+# SPA fallback for Cloudflare Pages / Netlify. The app uses hash routing so
+# every path already serves index.html, but this future-proofs history mode
+# and any direct deep links. Files in public/ are copied to the build root.
+/*    /index.html   200

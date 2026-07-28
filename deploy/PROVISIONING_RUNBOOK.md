@@ -1,86 +1,101 @@
 # Mera Musafir — Production Provisioning Runbook (Phase 13)
 
-Follow this top to bottom the first time. It stands up:
+**Free-tier stack** — zero monthly cost until you have revenue, then transition
+to paid by re-running these steps on a bigger box + swapping DNS (the configs
+are host-agnostic, so nothing else changes).
 
-- **Backend** (Laravel API + Reverb WebSockets) on a **DigitalOcean droplet** at
-  `api.meramusafir.pk`, behind Nginx + Let's Encrypt, with Supervisor daemons.
-- **Frontend** (Quasar PWA) on **Vercel** at `app.meramusafir.pk`.
-- **CI/CD** via GitHub Actions — push to `main` runs tests then deploys the API;
-  Vercel auto-deploys the frontend.
+- **Backend** (Laravel API + Reverb WebSockets + MySQL + Redis) → **Oracle Cloud
+  "Always Free" ARM VM**, behind Nginx + Let's Encrypt, with Supervisor daemons.
+- **Frontend** (Quasar PWA) → **Cloudflare Pages** (free, CDN, free SSL).
+- **Hostname** → free **DuckDNS** subdomain for the API; free `*.pages.dev` for
+  the app. Buy `meramusafir.pk` later and swap it in.
+- **CI/CD** → GitHub Actions (push `main` → test → SSH-deploy the API; Cloudflare
+  Pages auto-builds the frontend).
 
-All the config files referenced live in this repo (`deploy/`, `.github/`,
-`*.env.production.example`, `frontend/vercel.json`). You only fill in real
+All config files live in this repo (`deploy/`, `.github/`,
+`*.env.production.example`, `frontend/public/_redirects`). You fill in real
 values and run commands.
 
-> Replace `meramusafir.pk` throughout if you use a different domain.
-> Commands prefixed `$` run on your machine; `#` run on the server as root/sudo.
+> `$` = your machine · `#` = on the VM (sudo). Replace the example hostnames
+> (`meramusafir-api.duckdns.org`, `mera-musafir.pages.dev`) with your own.
 
 ---
 
-## 0. Accounts you need first
+## 0. Accounts (all free)
 
-- [ ] Domain registered — `meramusafir.pk` on **PKNIC** (or any registrar).
-- [ ] **DigitalOcean** account (or Hetzner — steps are identical).
-- [ ] **Vercel** account, connected to your GitHub.
-- [ ] **GitHub** repo access (to add Actions secrets).
-- [ ] (Optional) **Sentry** + **UptimeRobot** accounts (free tiers).
+- [ ] **Oracle Cloud** account — needs a credit card for identity verification
+      only; **Always Free** resources are never charged. (Pick a home region
+      near you; ARM "Always Free" capacity is sometimes scarce in busy regions —
+      retry or choose another region if creation fails.)
+- [ ] **Cloudflare** account (for Pages).
+- [ ] **DuckDNS** — log in with GitHub/Google, no card.
+- [ ] **GitHub** repo access (for Actions secrets). *(Repo is already pushed.)*
+- [ ] (Optional) **UptimeRobot** + **Sentry** free tiers.
 
 ---
 
-## 1. Create the droplet
+## 1. Create the Oracle "Always Free" VM
 
-- [ ] DigitalOcean → Create Droplet → **Ubuntu 24.04 LTS**, **4 GB / 2 vCPU**
-      (~$24/mo), a region near Pakistan (Bangalore/Singapore), add your **SSH
-      key**.
-- [ ] Note the public IP → call it `SERVER_IP`.
+- [ ] Oracle Cloud → **Compute → Instances → Create Instance**.
+- [ ] **Image:** Canonical **Ubuntu 24.04** (aarch64/ARM).
+- [ ] **Shape:** **VM.Standard.A1.Flex** (Ampere ARM) — **2 OCPU / 12 GB RAM**
+      (well within Always Free: 4 OCPU / 24 GB total).
+- [ ] Add your **SSH public key**.
+- [ ] **Networking:** let it create a VCN + public subnet, **assign a public
+      IPv4**. After creation, **reserve** the public IP (Networking → reserved
+      public IPs) so it never changes → call it `VM_IP`.
 
-## 2. DNS records (at your registrar / DigitalOcean DNS)
+### 1a. Open the firewall — BOTH layers (the classic Oracle gotcha)
 
-| Type | Host | Value |
-|------|------|-------|
-| A    | `api` | `SERVER_IP` |
-| A    | `app` | `76.76.21.21` *(Vercel — it shows the exact value when you add the domain in step 9)* |
+Oracle blocks ports in **two** places; you must open both or nothing is
+reachable.
 
-- [ ] `api.meramusafir.pk` → droplet IP.
-- [ ] `app.meramusafir.pk` → set when Vercel gives you the target in step 9.
-- [ ] Wait for DNS to propagate (`dig api.meramusafir.pk` returns `SERVER_IP`).
+**(A) VCN Security List** (cloud firewall) → Networking → your VCN → the public
+subnet's Security List → **Add Ingress Rules**:
 
-## 3. Harden the server
+| Source CIDR | Protocol | Dest port |
+|-------------|----------|-----------|
+| `0.0.0.0/0` | TCP | `80` |
+| `0.0.0.0/0` | TCP | `443` |
+
+(22 is already allowed. 8080 stays internal — Nginx proxies it.)
+
+**(B) The VM's own iptables** — Oracle's Ubuntu image ships a restrictive
+`iptables` that blocks 80/443 even after (A). SSH in and switch to ufw:
 
 ```bash
-# from your machine
-$ ssh root@SERVER_IP
-
-# create a deploy user with sudo
-# adduser deploy && usermod -aG sudo deploy
-# rsync SSH key so you can log in as deploy:
-# rsync --archive --chown=deploy:deploy ~/.ssh /home/deploy/
-
-# firewall
-# ufw allow OpenSSH && ufw allow 'Nginx Full' && ufw enable
+$ ssh ubuntu@VM_IP
+# sudo apt update && sudo apt install -y ufw
+# sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp
+# sudo ufw --force enable
+# sudo iptables -F && sudo netfilter-persistent save   # clear the stock rules
 ```
 
-From here, log in as `deploy` and use `sudo`.
+## 2. DuckDNS hostname
 
-## 4. Install the stack
+- [ ] duckdns.org → create a subdomain, e.g. **`meramusafir-api`** → set its IP
+      to `VM_IP`. Note the **token**.
+- [ ] Your API is now `http://meramusafir-api.duckdns.org` (HTTPS after step 9).
+- [ ] Keep it pointed even if the IP ever changes — on the VM, a tiny updater:
+      ```bash
+      # (crontab -l 2>/dev/null; echo '*/5 * * * * curl -s "https://www.duckdns.org/update?domains=meramusafir-api&token=YOUR_TOKEN&ip="') | crontab -
+      ```
+
+## 3. Install the stack (on the VM, ARM64)
 
 ```bash
-# add PHP 8.3 repo
 # sudo add-apt-repository ppa:ondrej/php -y && sudo apt update
-
-# PHP + extensions, web/db/cache/tooling
 # sudo apt install -y php8.3-fpm php8.3-cli php8.3-mysql php8.3-redis \
 #   php8.3-mbstring php8.3-xml php8.3-bcmath php8.3-curl php8.3-gd php8.3-zip \
-#   nginx mysql-server redis-server supervisor git unzip certbot python3-certbot-nginx
-
-# Composer
-# curl -sS https://getcomposer.org/installer | php
-# sudo mv composer.phar /usr/local/bin/composer
+#   nginx mysql-server redis-server supervisor git unzip \
+#   certbot python3-certbot-nginx
+# curl -sS https://getcomposer.org/installer | php && sudo mv composer.phar /usr/local/bin/composer
 ```
 
-> Node is **not** needed on the server — the frontend builds on Vercel.
+> Everything above has native ARM64 builds — no architecture gotchas. Node is
+> **not** needed on the VM (Cloudflare builds the frontend).
 
-## 5. MySQL database + user
+## 4. MySQL database + user
 
 ```bash
 # sudo mysql
@@ -90,157 +105,170 @@ From here, log in as `deploy` and use `sudo`.
 #   FLUSH PRIVILEGES; EXIT;
 ```
 
-## 6. Clone the repo
+## 5. Clone the repo
 
 ```bash
-# sudo mkdir -p /var/www/mera-musafir && sudo chown -R deploy:www-data /var/www/mera-musafir
+# sudo mkdir -p /var/www/mera-musafir && sudo chown -R ubuntu:www-data /var/www/mera-musafir
 # git clone https://github.com/AmmarRiaz123/Mera-Musafir-v.git /var/www/mera-musafir
-# cd /var/www/mera-musafir/backend
-# composer install --no-dev --optimize-autoloader
+# cd /var/www/mera-musafir/backend && composer install --no-dev --optimize-autoloader
 ```
 
-**Let the server pull on deploy:** add a GitHub **Deploy Key** (read-only) —
-`ssh-keygen -t ed25519 -f ~/.ssh/deploy_key`, add the `.pub` under repo →
-Settings → Deploy keys, and clone via SSH instead of HTTPS. (Or keep HTTPS with
-a fine-grained PAT.)
+For unattended CI deploys, add a read-only **GitHub Deploy Key** and clone via
+SSH (or keep HTTPS with a fine-grained PAT).
 
-## 7. Backend environment
+## 6. Backend environment
 
 ```bash
 # cd /var/www/mera-musafir/backend
 # cp .env.production.example .env
-# nano .env     # fill every REPLACE_ value (DB pwd, Reverb key/secret, mail…)
+# nano .env       # fill REPLACE_ values; set the hostnames below
 # php artisan key:generate
 # php artisan migrate --force
 # php artisan db:seed --class=DatabaseSeeder --force   # roles + destinations + base accounts
 # php artisan storage:link
 # php artisan config:cache route:cache view:cache event:cache
+# sudo chown -R ubuntu:www-data storage bootstrap/cache && sudo chmod -R ug+rwx storage bootstrap/cache
 ```
 
-- [ ] **Reverb creds:** `REVERB_APP_KEY` / `REVERB_APP_SECRET` — invent strong
-      values; the **frontend** `VITE_REVERB_APP_KEY` (Vercel env, step 9) must
-      match `REVERB_APP_KEY`.
-- [ ] **Do NOT** run the test seeders (`TestDataSeeder`, `TestUsersSeeder`,
-      `AgencySeeder`) in production.
-- [ ] **Change the seeded admin password** (`admin@meramusafir.com`) immediately,
-      or create a fresh admin and remove the seeded one.
-- [ ] File permissions: `sudo chown -R deploy:www-data storage bootstrap/cache &&
-      sudo chmod -R ug+rwx storage bootstrap/cache`.
+Set these in `.env` for the free stack:
+```
+APP_URL=https://meramusafir-api.duckdns.org
+FRONTEND_URL=https://mera-musafir.pages.dev
+REVERB_HOST=meramusafir-api.duckdns.org
+REVERB_PORT=443
+REVERB_SCHEME=https
+REVERB_APP_KEY=<invent a strong value — must match the frontend>
+REVERB_APP_SECRET=<invent a strong value>
+```
+- [ ] **Change the seeded admin password** (`admin@meramusafir.com`) immediately.
+- [ ] **Do NOT** run the test seeders (`TestDataSeeder` / `TestUsersSeeder` /
+      `AgencySeeder`).
 
-## 8. Nginx
+## 7. Nginx
+
+The committed conf is written for `api.meramusafir.pk`; for the free host, swap
+the two `server_name` lines and the `root` path stays the same:
 
 ```bash
 # sudo cp /var/www/mera-musafir/deploy/nginx/api.meramusafir.pk.conf \
-#         /etc/nginx/sites-available/api.meramusafir.pk
-# sudo ln -s /etc/nginx/sites-available/api.meramusafir.pk /etc/nginx/sites-enabled/
+#         /etc/nginx/sites-available/mera-api
+# sudo sed -i 's/api\.meramusafir\.pk/meramusafir-api.duckdns.org/g' /etc/nginx/sites-available/mera-api
+# sudo ln -s /etc/nginx/sites-available/mera-api /etc/nginx/sites-enabled/
 # sudo rm -f /etc/nginx/sites-enabled/default
 # sudo nginx -t && sudo systemctl reload nginx
 ```
 
-## 9. SSL (Let's Encrypt)
+## 8. SSL (Let's Encrypt — free)
 
 ```bash
-# sudo certbot --nginx -d api.meramusafir.pk
+# sudo certbot --nginx -d meramusafir-api.duckdns.org
 ```
 
-Certbot fills in the `ssl_certificate` lines and sets up auto-renewal.
-
-## 10. Supervisor daemons (Reverb + queue)
+## 9. Supervisor daemons (Reverb + queue)
 
 ```bash
 # sudo mkdir -p /var/log/mera-musafir && sudo chown www-data:www-data /var/log/mera-musafir
 # sudo cp /var/www/mera-musafir/deploy/supervisor/reverb.conf /etc/supervisor/conf.d/mera-reverb.conf
 # sudo cp /var/www/mera-musafir/deploy/supervisor/queue.conf  /etc/supervisor/conf.d/mera-queue.conf
-# sudo supervisorctl reread && sudo supervisorctl update
-# sudo supervisorctl status        # both should be RUNNING
+# sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl status
 ```
 
-## 11. Smoke-test the API
+## 10. Smoke-test
 
 ```bash
-$ curl -i https://api.meramusafir.pk/up          # → 200
-$ curl -s https://api.meramusafir.pk/api/v1/agencies | head -c 200   # → JSON
+$ curl -i https://meramusafir-api.duckdns.org/up                       # → 200
+$ curl -s https://meramusafir-api.duckdns.org/api/v1/agencies | head   # → JSON
 ```
 
-## 12. GitHub Actions secrets (auto-deploy)
+## 11. Frontend on Cloudflare Pages
 
-Repo → Settings → Secrets and variables → Actions → add:
+- [ ] Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to
+      Git** → pick the repo.
+- [ ] **Build settings:**
+      - Framework preset: **None**
+      - Build command: **`quasar build -m pwa`**
+      - Build output directory: **`dist/pwa`**
+      - **Root directory (Advanced):** `frontend`
+- [ ] **Environment variables** (Production) — from
+      `frontend/.env.production.example`:
+      ```
+      VITE_API_URL=https://meramusafir-api.duckdns.org
+      VITE_REVERB_APP_KEY=<same as backend REVERB_APP_KEY>
+      VITE_REVERB_HOST=meramusafir-api.duckdns.org
+      VITE_REVERB_PORT=443
+      VITE_REVERB_SCHEME=wss
+      ```
+- [ ] Deploy → the app is live at `https://mera-musafir.pages.dev`
+      (rename the project to control the subdomain). SPA routing is handled by
+      the committed `frontend/public/_redirects`.
+
+## 12. GitHub Actions secrets (auto-deploy the API)
+
+Repo → Settings → Secrets and variables → Actions:
 
 | Secret | Value |
 |--------|-------|
-| `SSH_HOST` | `SERVER_IP` (or `api.meramusafir.pk`) |
-| `SSH_USER` | `deploy` |
-| `SSH_KEY`  | private key whose public half is in the droplet's `~deploy/.ssh/authorized_keys` |
+| `SSH_HOST` | `VM_IP` |
+| `SSH_USER` | `ubuntu` |
+| `SSH_KEY`  | private key matching the VM's `~ubuntu/.ssh/authorized_keys` |
 | `SSH_PORT` | `22` (optional) |
 
-- [ ] Give `deploy` **passwordless sudo** for the exact commands in
-      `deploy/deploy.sh` (supervisorctl restart, systemctl reload php8.3-fpm) via
-      `visudo`, so the SSH deploy runs unattended.
+- [ ] Give `ubuntu` passwordless sudo (via `visudo`) for the exact
+      `supervisorctl restart` / `systemctl reload php8.3-fpm` lines in
+      `deploy/deploy.sh`, so unattended deploys work.
+- [ ] Push to `main` → watch **Actions → Deploy** run tests, SSH in, deploy.
+      Cloudflare Pages rebuilds the frontend on the same push.
 
-## 13. Frontend on Vercel
+## 13. CORS
 
-- [ ] Vercel → **Add New Project** → import the GitHub repo.
-- [ ] **Root Directory:** `frontend`. Framework preset: **Other** (the repo's
-      `frontend/vercel.json` sets build = `quasar build -m pwa`, output =
-      `dist/pwa`).
-- [ ] **Environment Variables** (Production) — from
-      `frontend/.env.production.example`:
-      `VITE_API_URL=https://api.meramusafir.pk`,
-      `VITE_REVERB_APP_KEY=<same as backend REVERB_APP_KEY>`,
-      `VITE_REVERB_HOST=api.meramusafir.pk`, `VITE_REVERB_PORT=443`,
-      `VITE_REVERB_SCHEME=wss`.
-- [ ] Deploy, then **Domains → add `app.meramusafir.pk`**; Vercel shows the exact
-      A/CNAME target — set it in DNS (step 2).
+The API allows all origins (token auth, no cookies), so Pages works out of the
+box. Tighten later: `backend/config/cors.php` → `allowed_origins` =
+`['https://mera-musafir.pages.dev']`.
 
-## 14. CORS check
+## 14. Monitoring (optional, free)
 
-The API allows all origins by default (token auth, no cookies) so the Vercel app
-works out of the box. To tighten later, set `allowed_origins` in
-`backend/config/cors.php` to `['https://app.meramusafir.pk']`.
-
-## 15. Monitoring (optional but recommended)
-
-- [ ] **Sentry:** `composer require sentry/sentry-laravel`, then set
-      `SENTRY_LARAVEL_DSN` in `.env` (placeholder already in the template).
-- [ ] **UptimeRobot:** monitor `https://api.meramusafir.pk/up` and
-      `https://app.meramusafir.pk`.
-
-## 16. First automated deploy
-
-```bash
-$ git checkout main && git merge phase-13-deployment && git push origin main
-```
-
-Watch **Actions** → `Deploy` should run tests, SSH in, and run `deploy.sh`.
-Vercel builds the frontend in parallel. Confirm both are live.
+- [ ] **UptimeRobot:** monitor `/up` on the API and the Pages URL.
+- [ ] **Sentry:** `composer require sentry/sentry-laravel`, set
+      `SENTRY_LARAVEL_DSN` in `.env`.
 
 ---
 
 ## Go-live checklist
 
-- [ ] `https://app.meramusafir.pk` loads; register + login works.
-- [ ] Real-time works (open a DM in two browsers → live delivery) — confirms
-      Reverb/wss through Nginx.
-- [ ] Image upload shows (confirms `storage:link` + Nginx `/storage`).
-- [ ] `APP_DEBUG=false` and no stack traces leak on errors.
-- [ ] Admin console reachable only by an admin; **seeded admin password changed**.
-- [ ] Certbot auto-renew timer active (`systemctl status certbot.timer`).
-- [ ] A push to `main` deploys end-to-end with no manual steps.
+- [ ] Pages URL loads; register + login works.
+- [ ] Real-time works (open a DM in two browsers → live delivery) — proves
+      Reverb/wss through Nginx and that both Oracle firewalls are open.
+- [ ] Image upload displays (proves `storage:link` + Nginx `/storage`).
+- [ ] `APP_DEBUG=false`; no stack traces leak.
+- [ ] Seeded admin password changed.
+- [ ] `systemctl status certbot.timer` active (auto-renew).
+- [ ] Push to `main` deploys end-to-end, no manual steps.
 
-## Known launch gaps (not infra — product decisions)
+## Transition to paid later (when you have revenue)
 
-- **Payments** currently expose only "Test payment". Real JazzCash / EasyPaisa /
-  Stripe need merchant credentials wired in before taking real money.
-- **GIF / Music** shelves need free Giphy / Jamendo keys.
-- **Uploads** are on local disk. Fine to launch; move to Cloudflare R2 / S3
-  (set the `AWS_*` block + `FILESYSTEM_DISK=s3`) before you scale past one box.
+Because every config is host-agnostic, moving to a paid box is mechanical:
+1. Buy `meramusafir.pk` (PKNIC) and a droplet (DigitalOcean/Hetzner).
+2. Re-run steps 3–10 on the new box.
+3. Repoint DNS: `api.meramusafir.pk` → new IP; add `app.meramusafir.pk` as a
+   custom domain in Cloudflare Pages.
+4. Update the two `.env` files' hostnames + the GitHub `SSH_HOST` secret + the
+   Pages env vars. Done — no code changes.
+
+## Known launch gaps (product, not infra)
+
+- **Payments** expose only "Test payment" — real JazzCash / EasyPaisa / Stripe
+  need merchant credentials before taking money.
+- **GIF / Music** need free Giphy / Jamendo keys.
+- **Uploads** are on the VM's local disk (fine free-tier; move to Cloudflare R2 —
+  also has a free tier — via the `AWS_*` block when you scale).
 
 ## Troubleshooting
 
-- **WebSockets fail (chat/notifications not live):** check `mera-reverb` is
-  RUNNING (`supervisorctl status`), the Nginx `/(app|apps)/` proxy block is
-  present, and the frontend `VITE_REVERB_*` match the backend `REVERB_*`.
-- **500 on every request:** almost always `php artisan config:cache` run before
-  `.env` was filled — re-run after editing `.env`, or `php artisan config:clear`.
-- **Deploy SSH step fails on sudo:** the `deploy` user needs passwordless sudo
-  for the supervisor/systemctl lines in `deploy.sh` (step 12).
+- **Nothing reachable on 80/443:** you opened only one of the two Oracle
+  firewalls (step 1a) — check the VCN Security List **and** `ufw status` /
+  iptables on the VM.
+- **WebSockets not live:** `supervisorctl status` shows `mera-reverb` RUNNING;
+  the Nginx `/(app|apps)/` proxy block is present; frontend `VITE_REVERB_*`
+  match backend `REVERB_*`.
+- **500 on every request:** `config:cache` ran before `.env` was filled →
+  `php artisan config:clear` then re-cache.
