@@ -20,11 +20,21 @@ class PackageController extends Controller
     // GET /packages — public
     public function index(Request $request)
     {
-        $query = AgencyPackage::with(['agency', 'destination'])
+        $viewerId = auth('sanctum')->id();
+
+        $query = AgencyPackage::query()
+            // `trip` and the agency's follow state were both resolved per card,
+            // so a page of 12 packages cost 24 extra queries. Eager-loading the
+            // first and counting the second makes the page a fixed cost.
+            ->with(['agency', 'destination', 'trip:id,package_id'])
             ->where('status', 'published')
             // Nothing from a suspended agency's owner shows in browse.
             ->whereHas('agency.user', fn ($q) => $q->where('is_blocked', false))
             ->orderBy('start_date');
+
+        if ($viewerId) {
+            $query->with(['agency.followers' => fn ($q) => $q->where('users.id', $viewerId)]);
+        }
 
         if ($request->destination_id) {
             $query->where('destination_id', $request->destination_id);

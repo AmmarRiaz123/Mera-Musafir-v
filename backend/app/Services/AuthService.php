@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
 
 class AuthService
 {
@@ -25,6 +26,10 @@ class AuthService
         ]);
 
         if (in_array($data['type'], ['traveler', 'agency'])) {
+            // findOrCreate, not assignRole alone: if the roles seeder was never
+            // run on a deployment, assignRole throws and registration 500s —
+            // the one endpoint that must never fail on a fresh install.
+            Role::findOrCreate($data['type']);
             $user->assignRole($data['type']);
         }
 

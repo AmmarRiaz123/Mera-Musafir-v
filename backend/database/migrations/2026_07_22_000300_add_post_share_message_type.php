@@ -1,7 +1,9 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Lets a community post be shared into a DM as its own message type, so the
@@ -11,13 +13,22 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement("ALTER TABLE conversation_messages MODIFY COLUMN type ENUM('text','trip_invite','post_share') NOT NULL DEFAULT 'text'");
+        Schema::table('conversation_messages', function (Blueprint $table) {
+            $table->enum('type', ['text', 'trip_invite', 'post_share'])
+                ->default('text')
+                ->change();
+        });
     }
 
     public function down(): void
     {
         // Anything already shared becomes a plain text message before the enum shrinks.
-        DB::statement("UPDATE conversation_messages SET type = 'text' WHERE type = 'post_share'");
-        DB::statement("ALTER TABLE conversation_messages MODIFY COLUMN type ENUM('text','trip_invite') NOT NULL DEFAULT 'text'");
+        DB::table('conversation_messages')->where('type', 'post_share')->update(['type' => 'text']);
+
+        Schema::table('conversation_messages', function (Blueprint $table) {
+            $table->enum('type', ['text', 'trip_invite'])
+                ->default('text')
+                ->change();
+        });
     }
 };

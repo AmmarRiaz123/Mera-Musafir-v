@@ -40,13 +40,18 @@ return new class extends Migration
         });
 
         // A comment may now be just an image or GIF, so text can't be required.
-        DB::statement('ALTER TABLE post_comments MODIFY COLUMN body TEXT NULL');
+        Schema::table('post_comments', function (Blueprint $table) {
+            $table->text('body')->nullable()->change();
+        });
     }
 
     public function down(): void
     {
-        DB::statement("UPDATE post_comments SET body = '' WHERE body IS NULL");
-        DB::statement('ALTER TABLE post_comments MODIFY COLUMN body TEXT NOT NULL');
+        DB::table('post_comments')->whereNull('body')->update(['body' => '']);
+
+        Schema::table('post_comments', function (Blueprint $table) {
+            $table->text('body')->nullable(false)->change();
+        });
 
         Schema::table('post_comments', function (Blueprint $table) {
             $table->dropColumn(['media_url', 'media_type']);

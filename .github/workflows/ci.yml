@@ -76,12 +76,103 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - name: Lint
-        run: npx eslint src
+        run: npx eslint src cypress cypress.config.js
+      # PWA mode, not plain SPA — this is the exact command Cloudflare Pages
+      # runs, so CI should fail on the same things production would.
       - name: Build (production)
-        run: npx quasar build
+        run: npx quasar build -m pwa
         env:
           VITE_API_URL: https://api.meramusafir.pk
           VITE_REVERB_APP_KEY: ci-build-key
           VITE_REVERB_HOST: api.meramusafir.pk
           VITE_REVERB_PORT: "443"
           VITE_REVERB_SCHEME: wss
+
+  e2e:
+    name: E2E (Cypress)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: mera_musafir_e2e
+          MYSQL_ROOT_PASSWORD: secret
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -psecret"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    env:
+      # Both servers read these; the specs drive the app exactly as a person would.
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: mera_musafir_e2e
+      DB_USERNAME: root
+      DB_PASSWORD: secret
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      # Reverb is deliberately NOT started here. Broadcasts degrade to the
+      # frontend's polling fallback, which is exactly what production does when
+      # the socket daemon is down — so the specs exercise that path too.
+      BROADCAST_CONNECTION: log
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql, redis, bcmath, gd
+          coverage: none
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare backend
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate:fresh --seed --force
+          php artisan storage:link
+
+      - name: Serve the API
+        working-directory: backend
+        run: php artisan serve --host=127.0.0.1 --port=8000 &
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Serve the app
+        working-directory: frontend
+        run: npx quasar dev &
+
+      - name: Wait for both servers
+        run: |
+          npx --yes wait-on http://127.0.0.1:8000/up http://127.0.0.1:9000 --timeout 180000
+
+      - name: Run Cypress
+        working-directory: frontend
+        run: npx cypress run --browser electron
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-screenshots
+          path: frontend/cypress/screenshots
+          if-no-files-found: ignore

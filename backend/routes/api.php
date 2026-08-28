@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\MediaSearchController;
 use App\Http\Controllers\Api\V1\MessageRequestController;
 use App\Http\Controllers\Api\V1\PackageController;
 use App\Http\Controllers\Api\V1\PlanningController;
+use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\PostCommentController;
 use App\Http\Controllers\Api\V1\SafetyController;
 use App\Http\Controllers\Api\V1\TripController;
@@ -31,8 +32,11 @@ use App\Http\Controllers\Api\V1\UserController;
 // Public routes
 Route::prefix('v1')->group(function () {
 
-    // Auth
-    Route::post('/register', [AuthController::class, 'register']);
+    // Auth — the only unauthenticated write endpoints, so they carry their own
+    // tighter limits on top of the global 'api' throttle.
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
+    // Login does its own limiting in LoginRequest so that only *failed*
+    // attempts count — the throttle middleware would penalise success too.
     Route::post('/login',    [AuthController::class, 'login']);
 
     // Destinations (public)
@@ -58,6 +62,11 @@ Route::prefix('v1')->group(function () {
     Route::get('/packages/my',          [PackageController::class, 'myPackages'])->middleware('auth:sanctum');
     Route::get('/packages',             [PackageController::class, 'index']);
     Route::get('/packages/{package}',   [PackageController::class, 'show']);
+
+    // The public half of the VAPID pair, plus whether push is switched on at
+    // all — so the client can hide the feature instead of asking for
+    // notification permission it can't honour.
+    Route::get('/push/key', [PushSubscriptionController::class, 'key']);
 
     // Community feed (public browsing)
     Route::get('/community/posts',                  [CommunityPostController::class, 'index']);
@@ -105,10 +114,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/media/music',          [MediaSearchController::class, 'music']);
 
         // Image uploads (avatars, covers, logos)
-        Route::post('/uploads',             [UploadController::class, 'store']);
+        Route::post('/uploads',             [UploadController::class, 'store'])->middleware('throttle:uploads');
 
         // Safety
-        Route::post('/report',              [SafetyController::class, 'report']);
+        Route::post('/report',              [SafetyController::class, 'report'])->middleware('throttle:flags');
         Route::post('/users/{user}/block',  [SafetyController::class, 'block']);
 
         // Social graph
@@ -134,6 +143,10 @@ Route::prefix('v1')->group(function () {
 
             Route::post('/broadcast', [BroadcastController::class, 'send']);
         });
+
+        // ── Web push (notifications while the app is closed) ───────
+        Route::post('/push/subscriptions',   [PushSubscriptionController::class, 'store']);
+        Route::delete('/push/subscriptions', [PushSubscriptionController::class, 'destroy']);
 
         // ── Notifications ─────────────────────────────────────────
         Route::get('/notifications',         [NotificationController::class, 'index']);
@@ -162,12 +175,12 @@ Route::prefix('v1')->group(function () {
 
         // Message requests (DM-privacy nudges)
         Route::get('/message-requests',                     [MessageRequestController::class, 'index']);
-        Route::post('/message-requests',                    [MessageRequestController::class, 'store']);
+        Route::post('/message-requests',                    [MessageRequestController::class, 'store'])->middleware('throttle:flags');
         Route::post('/message-requests/{messageRequest}/accept', [MessageRequestController::class, 'accept']);
         Route::delete('/message-requests/{messageRequest}', [MessageRequestController::class, 'dismiss']);
 
         // Community feed
-        Route::post('/community/posts',                            [CommunityPostController::class, 'store']);
+        Route::post('/community/posts',                            [CommunityPostController::class, 'store'])->middleware('throttle:writes');
         Route::put('/community/posts/{post}',                      [CommunityPostController::class, 'update']);
         Route::delete('/community/posts/{post}',                   [CommunityPostController::class, 'destroy']);
         Route::post('/community/posts/{post}/like',                [CommunityPostController::class, 'toggleLike']);

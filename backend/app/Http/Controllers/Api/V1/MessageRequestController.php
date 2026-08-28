@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\Realtime;
 use App\Events\ConversationMessageSent;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
@@ -102,7 +103,7 @@ class MessageRequestController extends Controller
             $conversation->update(['last_message_at' => now()]);
             $message->load('sender');
 
-            broadcast(new ConversationMessageSent($message))->toOthers();
+            Realtime::sendToOthers(new ConversationMessageSent($message));
         }
 
         // Accepting is consent — follow the requester so their subsequent

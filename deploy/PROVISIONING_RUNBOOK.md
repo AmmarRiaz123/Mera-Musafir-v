@@ -124,7 +124,7 @@ SSH (or keep HTTPS with a fine-grained PAT).
 # nano .env       # fill REPLACE_ values; set the hostnames below
 # php artisan key:generate
 # php artisan migrate --force
-# php artisan db:seed --class=DatabaseSeeder --force   # roles + destinations + base accounts
+# php artisan db:seed --class=DatabaseSeeder --force   # roles + admin + 49 destinations
 # php artisan storage:link
 # php artisan config:cache route:cache view:cache event:cache
 # sudo chown -R ubuntu:www-data storage bootstrap/cache && sudo chmod -R ug+rwx storage bootstrap/cache
@@ -140,9 +140,18 @@ REVERB_SCHEME=https
 REVERB_APP_KEY=mmprodkey7x2p9q4z      # already set in Cloudflare Pages — keep it
 REVERB_APP_SECRET=<invent a strong value>
 ```
-- [ ] **Change the seeded admin password** (`admin@meramusafir.com`) immediately.
-- [ ] **Do NOT** run the test seeders (`TestDataSeeder` / `TestUsersSeeder` /
-      `AgencySeeder`).
+- [ ] Set **`ADMIN_PASSWORD`** before seeding. `DatabaseSeeder` reads it for the
+      `admin@meramusafir.com` account; if it's blank the seeder generates a
+      strong password and prints it **once** — capture it or you'll be
+      re-seeding.
+- [ ] **Do NOT** run `TestDataSeeder` — it's the only demo seeder that isn't
+      wired into `DatabaseSeeder`, and it would add fake trips to production.
+
+> `DatabaseSeeder` is environment-aware: under `APP_ENV=production` it seeds
+> only roles, the operator account and the 49 destinations, and skips the demo
+> travellers, the two sample agencies and the seeded posts. It prints a line
+> confirming it skipped them — if you don't see that line, `APP_ENV` isn't
+> `production` and you are about to publish fake agencies.
 
 ## 7. Nginx
 
@@ -172,6 +181,32 @@ the two `server_name` lines and the `root` path stays the same:
 # sudo cp /var/www/mera-musafir/deploy/supervisor/queue.conf  /etc/supervisor/conf.d/mera-queue.conf
 # sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl status
 ```
+
+### 9a. The scheduler cron (don't skip this)
+
+Laravel's scheduler needs one cron entry to drive it. Without it,
+`bookings:expire` never runs, and a package nobody happens to browse keeps
+holding seats for approved bookings that were never paid for — it can "sell
+out" at a number nobody can explain.
+
+```bash
+# (crontab -l 2>/dev/null; echo '* * * * * cd /var/www/mera-musafir/backend && php artisan schedule:run >> /dev/null 2>&1') | crontab -
+```
+
+Confirm it's registered: `php artisan schedule:list` should show
+`bookings:expire` running hourly.
+
+### 9b. Web Push keys
+
+```bash
+# cd /var/www/mera-musafir/backend && php artisan webpush:vapid
+```
+
+Put the two keys in `.env` (`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`), then
+re-run `php artisan config:cache`. Generate them **once** — rotating orphans
+every device that has already subscribed. Delivery rides the queue worker from
+step 9, so if `mera-queue` isn't running, notifications reach the bell but never
+a closed phone. Full detail: `deploy/MOBILE.md`.
 
 ## 10. Smoke-test
 
@@ -221,9 +256,10 @@ Repo → Settings → Secrets and variables → Actions:
 
 ## 13. CORS
 
-The API allows all origins (token auth, no cookies), so Pages works out of the
-box. Tighten later: `backend/config/cors.php` → `allowed_origins` =
-`['https://mera-musafir.pages.dev']`.
+Set `CORS_ALLOWED_ORIGINS` in `.env` to your Pages URL (comma-separated if you
+have more than one origin). Unset, it defaults to `*`, which works but answers
+every site on the internet. Auth is Bearer-token only with no cookies, so this
+is defence in depth rather than a hole — but there's no reason to leave it open.
 
 ## 14. Monitoring (optional, free)
 
@@ -240,7 +276,15 @@ box. Tighten later: `backend/config/cors.php` → `allowed_origins` =
       Reverb/wss through Nginx and that both Oracle firewalls are open.
 - [ ] Image upload displays (proves `storage:link` + Nginx `/storage`).
 - [ ] `APP_DEBUG=false`; no stack traces leak.
-- [ ] Seeded admin password changed.
+- [ ] Admin password is yours, not the generated one you forgot to write down.
+- [ ] **No fake data live:** `/#/agencies` shows no "Hunza Explorers" or
+      "Karakoram Adventures", and no `test1@test.com`-style accounts exist.
+- [ ] `crontab -l` shows the `schedule:run` line, and `php artisan schedule:list`
+      shows `bookings:expire`.
+- [ ] `CORS_ALLOWED_ORIGINS` is set to the Pages origin.
+- [ ] Kill Reverb for a moment and confirm the app still works (posting, joining,
+      booking all succeed; only live delivery degrades to the 45s poll). This is
+      what Phase 12 fixed — worth proving on the real box.
 - [ ] `systemctl status certbot.timer` active (auto-renew).
 - [ ] Push to `main` deploys end-to-end, no manual steps.
 

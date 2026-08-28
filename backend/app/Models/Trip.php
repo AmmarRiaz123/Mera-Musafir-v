@@ -84,6 +84,19 @@ class Trip extends Model
                     ->withTimestamps();
     }
 
+    /**
+     * The current viewer's own membership row, if any.
+     *
+     * Exists purely so a *list* of trips can resolve "am I on this one?" in one
+     * eager-loaded query instead of one query per card. Guarded against there
+     * being no authenticated viewer, in which case it can never match.
+     */
+    public function viewerMembership()
+    {
+        return $this->hasOne(TripMember::class)
+            ->where('user_id', auth('sanctum')->id() ?? 0);
+    }
+
     // Check if trip is full
     public function isFull(): bool
     {

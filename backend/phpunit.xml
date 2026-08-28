@@ -23,8 +23,24 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <!--
+            Tests run on MySQL, not sqlite, deliberately. Production is MySQL 8
+            and two hot paths are written to it: the admin revenue breakdown
+            (DATE_FORMAT) and the Phase 9 feed ranking (TIMESTAMPDIFF/GREATEST/
+            LEAST). Running the suite on sqlite would skip exactly the queries
+            most worth covering. `docker compose up -d` is already step 1 of
+            running this project; the database below is created by
+            `deploy/test-db.sql` and is never the dev database.
+
+            These are defaults only — PHPUnit will not override a real
+            environment variable, so CI's own DB_* settings still win.
+        -->
+        <env name="DB_CONNECTION" value="mysql"/>
+        <env name="DB_HOST" value="127.0.0.1"/>
+        <env name="DB_PORT" value="3306"/>
+        <env name="DB_DATABASE" value="mera_musafir_test"/>
+        <env name="DB_USERNAME" value="mera_musafir"/>
+        <env name="DB_PASSWORD" value="secret"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

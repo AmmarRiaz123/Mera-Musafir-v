@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Editor
+.idea/
+*.swp
+
+# stray local sqlite dev db
+backend/mera_musafir
+*.sqlite
+*.sqlite3

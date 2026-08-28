@@ -1,8 +1,9 @@
 name: Deploy
 
 # Push to main → run the backend test suite → if green, SSH to the VPS and
-# deploy the Laravel API. The Quasar frontend is deployed by Vercel's own
-# GitHub integration (auto-builds every push to main), so it isn't handled here.
+# deploy the Laravel API. The Quasar frontend is deployed by Cloudflare Pages'
+# own Git integration (auto-builds every push to main), so it isn't handled
+# here — see deploy/PROVISIONING_RUNBOOK.md step 11.
 on:
   push:
     branches: [main]

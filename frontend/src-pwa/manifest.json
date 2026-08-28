@@ -1,27 +1,56 @@
 {
+  "id": "/",
   "name": "Mera Musafir",
   "short_name": "Mera Musafir",
   "description": "Plan trips, find travel companions, and book adventures across Pakistan.",
   "display": "standalone",
   "orientation": "portrait",
-  "start_url": ".",
+  "start_url": "/#/",
+  "scope": "/",
   "background_color": "#ffffff",
   "theme_color": "#4a148c",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["travel", "social", "lifestyle"],
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "Browse trips",
+      "short_name": "Trips",
+      "url": "/#/trips",
+      "icons": [{ "src": "icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Messages",
+      "short_name": "Messages",
+      "url": "/#/messages",
+      "icons": [{ "src": "icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Create a trip",
+      "short_name": "New trip",
+      "url": "/#/trips/create",
+      "icons": [{ "src": "icons/icon-192x192.png", "sizes": "192x192" }]
+    }
+  ],
   "icons": [
     {
       "src": "icons/icon-128x128.png",
       "sizes": "128x128",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icons/icon-192x192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icons/icon-256x256.png",
       "sizes": "256x256",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "icons/icon-384x384.png",

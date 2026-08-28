@@ -11,12 +11,11 @@ return new class extends Migration
     {
         // Agencies vet before money changes hands, so a booking needs a state
         // between "asked" and "paid for": approved, and waiting to be paid.
-        // Raw SQL because altering an enum needs doctrine/dbal otherwise.
-        DB::statement(
-            "ALTER TABLE bookings MODIFY COLUMN status
-             ENUM('pending','approved','confirmed','cancelled','completed')
-             NOT NULL DEFAULT 'pending'"
-        );
+        Schema::table('bookings', function (Blueprint $table) {
+            $table->enum('status', ['pending', 'approved', 'confirmed', 'cancelled', 'completed'])
+                ->default('pending')
+                ->change();
+        });
 
         Schema::table('bookings', function (Blueprint $table) {
             $table->timestamp('approved_at')->nullable()->after('confirmed_at');
@@ -31,10 +30,13 @@ return new class extends Migration
             $table->dropColumn(['approved_at', 'payment_due_at']);
         });
 
-        DB::statement(
-            "ALTER TABLE bookings MODIFY COLUMN status
-             ENUM('pending','confirmed','cancelled','completed')
-             NOT NULL DEFAULT 'pending'"
-        );
+        // Anything mid-approval folds back to pending before the enum shrinks.
+        DB::table('bookings')->where('status', 'approved')->update(['status' => 'pending']);
+
+        Schema::table('bookings', function (Blueprint $table) {
+            $table->enum('status', ['pending', 'confirmed', 'cancelled', 'completed'])
+                ->default('pending')
+                ->change();
+        });
     }
 };

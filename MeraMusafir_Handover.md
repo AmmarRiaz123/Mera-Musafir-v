@@ -3,6 +3,13 @@
 **Date of handover:** July 2026
 **Purpose:** Bring a new collaborator up to speed on what's built, what's broken, what's untested, and where to start.
 
+> **⚠️ This document is a historical snapshot from the Phase 8/8.5 hand-off.**
+> Sections 4 and 7 below are out of date — Phases 9 through 13 have since been
+> built. For current state read, in order:
+> `MeraMusafir_Phase9.md` → `_Phase9_5_Notifications.md` → `_Phase10.md` →
+> `_Phase11.md` → `_Phase12.md`, plus `deploy/PROVISIONING_RUNBOOK.md`.
+> `MeraMusafir_ManualTestsRemaining.md` is the live QA worklist.
+
 ---
 
 ## 1. What This Project Is
@@ -15,7 +22,7 @@ Full product vision and original spec: see `MeraMusafir_MasterPlan.md` in the pr
 
 ## 2. Tech Stack
 
-**Backend:** Laravel 11, PHP 8.3, Laravel Sanctum (auth tokens), Laravel Reverb (WebSockets), Spatie Permission (roles), MySQL 8, Redis
+**Backend:** Laravel 13 (started on 11), PHP 8.3, Laravel Sanctum (auth tokens), Laravel Reverb (WebSockets), Spatie Permission (roles), MySQL 8, Redis
 **Frontend:** Vue 3 (Composition API, `<script setup>` only), Pinia, Quasar Framework, Axios, Laravel Echo
 **Infra (local dev):** Docker Compose runs MySQL + Redis. Laragon runs PHP/Composer. Node/npm run natively on Windows.
 
@@ -23,7 +30,7 @@ Full product vision and original spec: see `MeraMusafir_MasterPlan.md` in the pr
 **Folder structure:**
 ```
 Mera-Musafir-v/
-├── backend/          ← Laravel 11 API (port 8000)
+├── backend/          ← Laravel 13 API (port 8000)
 ├── frontend/          ← Vue 3 + Quasar SPA (port 9000)
 └── docker-compose.yml
 ```
@@ -80,16 +87,20 @@ Frontend runs at `http://localhost:9000/#/` — note the `#/` hash routing, requ
 | 5 | Planning tools (itinerary, expense tracker, checklist — all real-time) | ✅ Done |
 | 6 | Agency platform (packages, bookings, tiers, analytics) | ✅ Done |
 | 7 | Matching algorithm (suggested trips/travelers, Redis-cached scoring) | ✅ Done |
-| 8 | Safety features (report, block, verified badges, privacy settings) | ⚠️ **Built but UNTESTED — start here** |
-| 8.5 | User discovery, following, DMs, trip invites via DM | ⚠️ **Built but UNTESTED — start here** |
-| 9 | Community feed | ❌ Not started |
-| 10 | Payments (JazzCash/EasyPaisa/Stripe) | ❌ Not started |
-| 11 | Admin panel | ❌ Not started |
-| 12 | Polish & testing | ❌ Not started |
-| 13 | Deployment | ❌ Not started |
+| 8 | Safety features (report, block, verified badges, privacy settings) | ✅ Done |
+| 8.5 | User discovery, following, DMs, trip invites via DM | ✅ Done |
+| 9 | Community feed | ✅ Done |
+| 9.5 | Notifications (bell, sidebar dots, 8 event types) | ✅ Done |
+| 10 | Payments (sandbox live; JazzCash/EasyPaisa/Stripe await merchant credentials) | ✅ Done |
+| 11 | Admin panel | ✅ Done |
+| 12 | Polish & testing (181 backend tests, 15 Cypress E2E) | ✅ Done |
+| 13 | Deployment | ⚠️ Scaffolded, not yet provisioned |
 | 14 | Beta launch | ❌ Not started |
 
-**Phases 8 and 8.5 were built together** in one large session and have gone through one round of bug fixes based on manual spot-checking, but have **not been systematically tested end to end**. This is where you start.
+**Phases 8 and 8.5 were built together** in one large session. At the time of this
+hand-off they had not been systematically tested; they since have been, and the
+Section 7 checklist below is history rather than a worklist. The live QA worklist
+is `MeraMusafir_ManualTestsRemaining.md`.
 
 ---
 

@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Events\NotificationCreated;
+use App\Jobs\SendPushNotification;
 use App\Models\Notification;
 use App\Models\User;
 use App\Support\ImageUrl;
+use App\Support\Realtime;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -60,8 +62,34 @@ class NotificationService
         $payload = (new \App\Http\Resources\NotificationResource($notification))
             ->resolve();
 
-        broadcast(new NotificationCreated($notification, $payload));
+        // Three channels, in order of immediacy. The socket reaches an open
+        // app instantly; the client's 45-second poll catches anything the
+        // socket missed; web push is the only one that reaches a phone with
+        // the app closed. Each is independent — none can break the others.
+        Realtime::send(new NotificationCreated($notification, $payload));
+
+        $this->pushToDevices($notification, $payload);
 
         return $notification;
+    }
+
+    /**
+     * Hand the notification to the push queue.
+     *
+     * Payloads are capped at about 4KB by the push services, and the body is
+     * re-read from the API when the app opens anyway — so this sends only what
+     * the system tray needs to render and route the tap.
+     */
+    private function pushToDevices(Notification $notification, array $payload): void
+    {
+        SendPushNotification::dispatch($notification->user_id, [
+            'id' => $notification->id,
+            'type' => $payload['type'],
+            'category' => $payload['category'],
+            'title' => $payload['title'],
+            'body' => \Illuminate\Support\Str::limit((string) ($payload['body'] ?? ''), 140),
+            'link' => $payload['link'],
+            'icon' => $payload['actor']['avatar'] ?? null,
+        ]);
     }
 }

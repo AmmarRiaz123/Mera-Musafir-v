@@ -69,5 +69,19 @@ export default [
     },
   },
 
+  {
+    // Cypress injects `cy`, `Cypress` and the Mocha BDD functions at runtime.
+    files: ['cypress/**/*.js', 'cypress.config.js'],
+    languageOptions: {
+      globals: {
+        ...globals.mocha,
+        cy: 'readonly',
+        Cypress: 'readonly',
+        expect: 'readonly',
+        assert: 'readonly',
+      },
+    },
+  },
+
   prettierSkipFormatting,
 ]

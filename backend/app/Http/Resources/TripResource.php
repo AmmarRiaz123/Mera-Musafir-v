@@ -70,11 +70,20 @@ class TripResource extends JsonResource
 
         $userId = auth('sanctum')->id();
 
-        $this->cachedViewerStatus = $userId
-            ? \App\Models\TripMember::where('trip_id', $this->id)
-                ->where('user_id', $userId)
-                ->value('status')
-            : null;
+        if (!$userId) {
+            return $this->cachedViewerStatus = null;
+        }
+
+        // Listing endpoints eager-load this, so a page of trips costs one query
+        // rather than one per card. Detail endpoints that don't bother still
+        // work — they just fall through to the direct lookup below.
+        if ($this->relationLoaded('viewerMembership')) {
+            return $this->cachedViewerStatus = $this->viewerMembership?->status;
+        }
+
+        $this->cachedViewerStatus = \App\Models\TripMember::where('trip_id', $this->id)
+            ->where('user_id', $userId)
+            ->value('status');
 
         return $this->cachedViewerStatus;
     }

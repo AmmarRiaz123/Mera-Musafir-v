@@ -29,7 +29,9 @@ class FeedService
     {
         $query = CommunityPost::query()
             ->visible()
-            ->with(['author', 'destination']);
+            // author.agency: the feed styles agency posts differently, and
+            // reading it lazily cost one query per agency-authored card.
+            ->with(['author', 'author.agency', 'destination']);
 
         // A specific place's feed (destination detail page).
         if (!empty($filters['destination_id'])) {
@@ -53,6 +55,14 @@ class FeedService
         }
 
         $query->select('community_posts.*');
+
+        // Must come *after* the select() above — select() replaces the whole
+        // select list, and would drop this subquery on the floor.
+        if ($user) {
+            // "Have I liked this?" as one subquery for the page instead of an
+            // EXISTS per post — the biggest N+1 on the busiest screen.
+            $query->withExists(['likes as viewer_liked' => fn ($q) => $q->where('user_id', $user->id)]);
+        }
 
         // "Recommended" is the ranked feed; the others are plain, predictable
         // orders for people who'd rather browse than be curated.

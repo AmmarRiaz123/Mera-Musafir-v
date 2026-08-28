@@ -23,7 +23,19 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['*'],
+    /*
+     * Auth is Bearer-token only (no cookies), so a permissive origin list isn't
+     * the hole it would be for a session app — but there's no reason to answer
+     * every site on the internet either. Set CORS_ALLOWED_ORIGINS in production
+     * to the app's own origin, comma-separated if you have more than one:
+     *
+     *   CORS_ALLOWED_ORIGINS=https://mera-musafir.pages.dev
+     *
+     * Left as '*' when unset, so local dev and the E2E stack keep working.
+     */
+    'allowed_origins' => array_values(array_filter(
+        array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', '*'))),
+    )),
 
     'allowed_origins_patterns' => [],
 

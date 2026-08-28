@@ -14,10 +14,19 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Laravel 11 dropped the default API throttle; 'api' is defined in
+        // AppServiceProvider. Without it every endpoint — login included — is
+        // unlimited.
+        $middleware->api(prepend: [
+            'throttle:api',
+        ]);
+
         // Suspended accounts are refused on every request, not just at login.
         $middleware->api(append: [
             \App\Http\Middleware\EnsureNotSuspended::class,
         ]);
+
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
 
         $middleware->alias([
             'agency.tier' => \App\Http\Middleware\RequireAgencyTier::class,

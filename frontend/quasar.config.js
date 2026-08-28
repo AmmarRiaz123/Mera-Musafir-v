@@ -154,7 +154,11 @@ export default defineConfig((ctx) => {
 
     // https://v2.quasar.dev/quasar-cli-vite/developing-pwa/configuring-pwa
     pwa: {
-      workboxMode: 'GenerateSW', // 'GenerateSW' or 'InjectManifest'
+      // InjectManifest, not GenerateSW: we need our own push and
+      // notificationclick handlers in the worker, and GenerateSW writes the
+      // whole file itself. src-pwa/custom-service-worker.js still does the
+      // Workbox precaching — it just does it alongside our handlers.
+      workboxMode: 'InjectManifest',
       // swFilename: 'sw.js',
       // manifestFilename: 'manifest.json',
       // extendManifestJson (json) {},

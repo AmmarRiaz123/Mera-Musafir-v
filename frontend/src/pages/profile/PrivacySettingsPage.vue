@@ -30,6 +30,46 @@
       </q-card-section>
     </q-card>
 
+    <!-- Push notifications on this device -->
+    <q-card v-if="push.supported" flat bordered class="q-mb-lg">
+      <q-card-section>
+        <div class="text-subtitle1 text-weight-bold q-mb-xs">Notifications on this device</div>
+        <div class="text-caption text-grey-6 q-mb-md">
+          Get a nudge when someone messages you, joins your trip or approves a booking —
+          even when Mera Musafir isn't open.
+        </div>
+
+        <div v-if="push.denied" class="push-note">
+          <q-icon name="notifications_off" size="18px" />
+          <div>
+            <strong>Blocked in your browser</strong>
+            <span>
+              You turned notifications off for this site. Re-allow them in your browser's
+              site settings, then come back.
+            </span>
+          </div>
+        </div>
+
+        <div v-else-if="!push.serverReady" class="push-note">
+          <q-icon name="info" size="18px" />
+          <div>
+            <strong>Not set up yet</strong>
+            <span>Push notifications aren't configured on the server.</span>
+          </div>
+        </div>
+
+        <q-toggle
+          v-else
+          :model-value="push.enabled"
+          :disable="push.busy"
+          color="deep-purple"
+          size="lg"
+          :label="push.enabled ? 'On for this device' : 'Off'"
+          @update:model-value="togglePush"
+        />
+      </q-card-section>
+    </q-card>
+
     <!-- Blocked Users -->
     <q-card flat bordered class="q-mb-lg">
       <q-card-section>
@@ -76,10 +116,18 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useAuthStore } from 'src/stores/authStore'
 import { useSafetyStore } from 'src/stores/safetyStore'
+import {
+  currentSubscription,
+  disablePush,
+  enablePush,
+  fetchPushConfig,
+  isPushSupported,
+  permissionState,
+} from 'src/utils/push'
 
 const $q = useQuasar()
 const authStore = useAuthStore()
@@ -95,10 +143,58 @@ const dmOptions = [
   { label: 'Nobody', value: 'nobody' },
 ]
 
+// Push state for *this* device — a person may want notifications on their
+// phone but not on a shared desktop, so it's per-device, not per-account.
+const push = reactive({
+  supported: isPushSupported(),
+  serverReady: false,
+  enabled: false,
+  denied: permissionState() === 'denied',
+  busy: false,
+})
+
 onMounted(async () => {
   safetyStore.fetchBlockList()
   dmPrivacy.value = authStore.user?.dm_privacy ?? 'everyone'
+
+  if (!push.supported) return
+
+  const config = await fetchPushConfig()
+  push.serverReady = !!config.enabled
+  push.enabled = !!(await currentSubscription())
 })
+
+const togglePush = async (wanted) => {
+  push.busy = true
+  try {
+    const ok = wanted ? await enablePush() : await disablePush()
+
+    if (wanted && !ok) {
+      push.denied = permissionState() === 'denied'
+      $q.notify({
+        color: 'negative',
+        icon: 'notifications_off',
+        message: push.denied
+          ? 'Your browser is blocking notifications for this site.'
+          : "Couldn't turn on notifications on this device.",
+        position: 'top',
+      })
+      return
+    }
+
+    push.enabled = wanted
+    $q.notify({
+      color: 'positive',
+      icon: wanted ? 'notifications_active' : 'notifications_off',
+      message: wanted
+        ? "You'll get notifications on this device."
+        : 'Notifications are off for this device.',
+      position: 'top',
+    })
+  } finally {
+    push.busy = false
+  }
+}
 
 const saveDmPrivacy = async () => {
   saving.value = true
@@ -127,3 +223,27 @@ const unblock = async (user) => {
   }
 }
 </script>
+
+<style scoped>
+/* Matches the status-note pattern used on the package page. */
+.push-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f6f2f8;
+  border: 1px solid #e7dcee;
+  color: #5b4668;
+}
+.push-note strong {
+  display: block;
+  font-size: 0.9rem;
+}
+.push-note span {
+  display: block;
+  font-size: 0.8rem;
+  color: #7a6885;
+  margin-top: 2px;
+}
+</style>

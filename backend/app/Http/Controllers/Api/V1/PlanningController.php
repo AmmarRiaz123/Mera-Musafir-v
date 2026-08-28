@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\Realtime;
 use App\Events\ChecklistUpdated;
 use App\Events\ExpenseUpdated;
 use App\Events\ItineraryUpdated;
@@ -216,7 +217,7 @@ class PlanningController extends Controller
         ]);
 
         $itinerary = $this->formatItinerary($trip);
-        broadcast(new ItineraryUpdated($trip, $itinerary));
+        Realtime::send(new ItineraryUpdated($trip, $itinerary));
 
         return response()->json(['itinerary' => $itinerary], 201);
     }
@@ -246,7 +247,7 @@ class PlanningController extends Controller
         ]);
 
         $itinerary = $this->formatItinerary($trip);
-        broadcast(new ItineraryUpdated($trip, $itinerary));
+        Realtime::send(new ItineraryUpdated($trip, $itinerary));
 
         return response()->json(['itinerary' => $itinerary], 201);
     }
@@ -269,7 +270,7 @@ class PlanningController extends Controller
         $item->update($validated);
 
         $itinerary = $this->formatItinerary($trip);
-        broadcast(new ItineraryUpdated($trip, $itinerary));
+        Realtime::send(new ItineraryUpdated($trip, $itinerary));
 
         return response()->json(['itinerary' => $itinerary]);
     }
@@ -283,7 +284,7 @@ class PlanningController extends Controller
         $item->delete();
 
         $itinerary = $this->formatItinerary($trip);
-        broadcast(new ItineraryUpdated($trip, $itinerary));
+        Realtime::send(new ItineraryUpdated($trip, $itinerary));
 
         return response()->json(['itinerary' => $itinerary]);
     }
@@ -301,7 +302,7 @@ class PlanningController extends Controller
             ->each(fn($d, $i) => $d->update(['day_number' => $i + 1]));
 
         $itinerary = $this->formatItinerary($trip);
-        broadcast(new ItineraryUpdated($trip, $itinerary));
+        Realtime::send(new ItineraryUpdated($trip, $itinerary));
 
         return response()->json(['itinerary' => $itinerary]);
     }
@@ -373,7 +374,7 @@ class PlanningController extends Controller
 
         $expenses   = $this->formatExpenses($trip);
         $settlement = $this->calculateSettlement($trip);
-        broadcast(new ExpenseUpdated($trip, $expenses, $settlement));
+        Realtime::send(new ExpenseUpdated($trip, $expenses, $settlement));
 
         return response()->json(['expenses' => $expenses, 'settlement' => $settlement], 201);
     }
@@ -388,7 +389,7 @@ class PlanningController extends Controller
 
         $expenses   = $this->formatExpenses($trip);
         $settlement = $this->calculateSettlement($trip);
-        broadcast(new ExpenseUpdated($trip, $expenses, $settlement));
+        Realtime::send(new ExpenseUpdated($trip, $expenses, $settlement));
 
         return response()->json(['expenses' => $expenses, 'settlement' => $settlement]);
     }
@@ -426,7 +427,7 @@ class PlanningController extends Controller
         ]);
 
         $items = $this->formatChecklist($trip);
-        broadcast(new ChecklistUpdated($trip, $items));
+        Realtime::send(new ChecklistUpdated($trip, $items));
 
         return response()->json(['items' => $items], 201);
     }
@@ -445,7 +446,7 @@ class PlanningController extends Controller
         $item->update($validated);
 
         $items = $this->formatChecklist($trip);
-        broadcast(new ChecklistUpdated($trip, $items));
+        Realtime::send(new ChecklistUpdated($trip, $items));
 
         return response()->json(['items' => $items]);
     }
@@ -471,7 +472,7 @@ class PlanningController extends Controller
         }
 
         $items = $this->formatChecklist($trip);
-        broadcast(new ChecklistUpdated($trip, $items));
+        Realtime::send(new ChecklistUpdated($trip, $items));
 
         return response()->json(['items' => $items]);
     }
@@ -485,7 +486,7 @@ class PlanningController extends Controller
         $item->delete();
 
         $items = $this->formatChecklist($trip);
-        broadcast(new ChecklistUpdated($trip, $items));
+        Realtime::send(new ChecklistUpdated($trip, $items));
 
         return response()->json(['items' => $items]);
     }

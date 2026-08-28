@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\Realtime;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Community\StorePostRequest;
 use App\Http\Requests\Community\UpdatePostRequest;
@@ -65,7 +66,7 @@ class CommunityPostController extends Controller
 
         // Nudge open feeds that a new post exists; they re-fetch on click so all
         // per-viewer filtering still runs server-side.
-        broadcast(new \App\Events\PostCreated($post));
+        Realtime::send(new \App\Events\PostCreated($post));
 
         return response()->json([
             'message' => 'Post published',

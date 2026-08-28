@@ -11,13 +11,14 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
-    private const TYPES_NEW = "'story','tip','review','announcement','companion','question','alert','gear','budget','safety'";
-    private const TYPES_OLD = "'story','tip','review','announcement'";
+    private const TYPES_NEW = ['story', 'tip', 'review', 'announcement', 'companion', 'question', 'alert', 'gear', 'budget', 'safety'];
+    private const TYPES_OLD = ['story', 'tip', 'review', 'announcement'];
 
     public function up(): void
     {
-        // MySQL enums can't be altered through the schema builder without doctrine/dbal.
-        DB::statement("ALTER TABLE community_posts MODIFY COLUMN type ENUM(" . self::TYPES_NEW . ") NOT NULL DEFAULT 'story'");
+        Schema::table('community_posts', function (Blueprint $table) {
+            $table->enum('type', self::TYPES_NEW)->default('story')->change();
+        });
 
         Schema::table('community_posts', function (Blueprint $table) {
             // Replaces `image`. Holds a stored path OR an external URL (a Giphy
@@ -31,7 +32,13 @@ return new class extends Migration
         });
 
         // Carry existing images across so nothing loses its picture.
-        DB::statement("UPDATE community_posts SET media_url = image, media_type = 'image' WHERE image IS NOT NULL AND image <> ''");
+        DB::table('community_posts')
+            ->whereNotNull('image')
+            ->where('image', '<>', '')
+            ->update([
+                'media_url'  => DB::raw('image'),
+                'media_type' => 'image',
+            ]);
 
         Schema::table('community_posts', function (Blueprint $table) {
             $table->dropColumn('image');
@@ -44,11 +51,18 @@ return new class extends Migration
             $table->string('image')->nullable()->after('body');
         });
 
-        DB::statement("UPDATE community_posts SET image = media_url WHERE media_type = 'image'");
+        DB::table('community_posts')
+            ->where('media_type', 'image')
+            ->update(['image' => DB::raw('media_url')]);
 
         // Anything using a new category falls back to a story before the enum shrinks.
-        DB::statement("UPDATE community_posts SET type = 'story' WHERE type NOT IN (" . self::TYPES_OLD . ")");
-        DB::statement("ALTER TABLE community_posts MODIFY COLUMN type ENUM(" . self::TYPES_OLD . ") NOT NULL DEFAULT 'story'");
+        DB::table('community_posts')
+            ->whereNotIn('type', self::TYPES_OLD)
+            ->update(['type' => 'story']);
+
+        Schema::table('community_posts', function (Blueprint $table) {
+            $table->enum('type', self::TYPES_OLD)->default('story')->change();
+        });
 
         Schema::table('community_posts', function (Blueprint $table) {
             $table->dropColumn(['media_url', 'media_type', 'audio']);

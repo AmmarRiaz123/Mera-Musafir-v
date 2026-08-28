@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\Realtime;
 use App\Events\MessageSent;
 use App\Http\Controllers\Controller;
 use App\Models\BlockedUser;
@@ -65,7 +66,7 @@ class ChatController extends Controller
 
         $message->load('sender', 'chat');
 
-        broadcast(new MessageSent($message));
+        Realtime::send(new MessageSent($message));
 
         return response()->json([
             'message' => 'Message sent',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Support\Realtime;
 use App\Events\ConversationMessageSent;
 use App\Http\Controllers\Controller;
 use App\Models\BlockedUser;
@@ -304,7 +305,7 @@ class ConversationController extends Controller
         $conversation->update(['last_message_at' => now()]);
         $message->load('sender');
 
-        broadcast(new ConversationMessageSent($message))->toOthers();
+        Realtime::sendToOthers(new ConversationMessageSent($message));
 
         // The chat channel updates an open conversation live; this is the badge
         // for someone who isn't looking at it. $recipient is already resolved

@@ -31,7 +31,13 @@ class PostResource extends JsonResource
             'audio'          => $this->audio,
             'likes_count'    => (int) $this->likes_count,
             'comments_count' => (int) $this->comments_count,
-            'is_liked'       => $authUser ? $this->isLikedBy($authUser->id) : false,
+            // `viewer_liked` is attached by FeedService for list endpoints; the
+            // per-post fallback keeps single-post views working unchanged.
+            'is_liked'       => match (true) {
+                !$authUser => false,
+                isset($this->viewer_liked) => (bool) $this->viewer_liked,
+                default => $this->isLikedBy($authUser->id),
+            },
             'is_mine'        => $authUser ? $authUser->id === $this->user_id : false,
             'is_flagged'     => (bool) $this->is_flagged,
             'author'         => [

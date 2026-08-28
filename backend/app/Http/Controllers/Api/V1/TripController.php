@@ -22,13 +22,13 @@ class TripController extends Controller
     {
         $userId = auth()->id();
 
-        $created = Trip::with(['creator', 'destination'])
+        $created = Trip::with(['creator', 'destination', 'viewerMembership'])
             ->where('creator_id', $userId)
             ->latest()
             ->get()
             ->map(fn($trip) => (new TripResource($trip))->resolve($request));
 
-        $joined = Trip::with(['creator', 'destination'])
+        $joined = Trip::with(['creator', 'destination', 'viewerMembership'])
             ->whereHas('members', function ($q) use ($userId) {
                 $q->where('user_id', $userId)
                   ->where('status', 'joined')
@@ -50,7 +50,9 @@ class TripController extends Controller
     // List all public trips with optional filters
     public function index(Request $request)
     {
-        $query = Trip::with(['creator', 'destination'])
+        // viewerMembership is eager-loaded so TripResource can answer "am I on
+        // this trip?" for the whole page in one query instead of one per card.
+        $query = Trip::with(['creator', 'destination', 'viewerMembership'])
             ->where('status', '!=', 'archived')
             ->where('visibility', '!=', 'invite_only')
             // A suspended host's trips disappear from browse.
@@ -131,7 +133,9 @@ class TripController extends Controller
             'name'    => $trip->title . ' Chat',
         ]);
 
-        $trip->load(['creator', 'destination', 'joinedMembers', 'pendingMembers']);
+        // `.roles` on both: UserResource reports is_admin, which otherwise costs
+        // one role lookup per member rendered.
+        $trip->load(['creator.roles', 'destination', 'joinedMembers.roles', 'pendingMembers']);
 
         return response()->json([
             'message' => 'Trip created successfully',
@@ -149,7 +153,9 @@ class TripController extends Controller
             return response()->json(['message' => 'Trip not found'], 404);
         }
 
-        $trip->load(['creator', 'destination', 'joinedMembers', 'pendingMembers']);
+        // `.roles` on both: UserResource reports is_admin, which otherwise costs
+        // one role lookup per member rendered.
+        $trip->load(['creator.roles', 'destination', 'joinedMembers.roles', 'pendingMembers']);
 
         return response()->json([
             'message' => 'Trip retrieved successfully',
@@ -165,7 +171,9 @@ class TripController extends Controller
         // Visibility/type/date changes alter who this trip should be shown to.
         $matching->clearTripCache($trip->id);
 
-        $trip->load(['creator', 'destination', 'joinedMembers', 'pendingMembers']);
+        // `.roles` on both: UserResource reports is_admin, which otherwise costs
+        // one role lookup per member rendered.
+        $trip->load(['creator.roles', 'destination', 'joinedMembers.roles', 'pendingMembers']);
 
         return response()->json([
             'message' => 'Trip updated successfully',

@@ -369,6 +369,7 @@ import { useSocialStore } from 'src/stores/socialStore'
 import { useNotificationStore } from 'src/stores/notificationStore'
 import { useAgencyStore } from 'src/stores/agencyStore'
 import { MESSAGE_MAX, clampMessage, overflowFromPaste, notifyTrimmed } from 'src/utils/messageLimit'
+import { syncPushSubscription } from 'src/utils/push'
 import AppLogo from 'components/AppLogo.vue'
 import NotificationBell from 'components/NotificationBell.vue'
 
@@ -422,6 +423,13 @@ async function initForUser() {
 
   socialStore.fetchConversations()
   notificationStore.start(authStore.user.id)
+
+  // A device that already granted permission re-registers itself on every
+  // sign-in. Push subscriptions can be rotated by the browser, and our row is
+  // keyed on the endpoint — without this, notifications would quietly stop and
+  // the user's only clue would be that they stopped arriving. Never prompts:
+  // asking for permission is the settings toggle's job.
+  syncPushSubscription()
 
   // Agency owners get a business console in the drawer instead of the
   // traveler-only nav, so resolve their agency up front. Travelers must

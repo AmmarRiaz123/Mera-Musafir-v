@@ -28,9 +28,15 @@ class UserResource extends JsonResource
             'reputation_score' => $this->reputation_score,
             'is_verified' => $this->is_verified,
             'is_blocked' => $this->is_blocked,
-            // Drives the admin console's visibility and route guard. Cheap: the
-            // roles relation loads once per model and caches.
-            'is_admin' => $this->hasRole('admin'),
+            // Drives the admin console's visibility and route guard.
+            //
+            // hasRole() loads the roles relation per model, which is fine for
+            // one user and an N+1 for a list of them — a 21-member trip cost 21
+            // role lookups. Endpoints that render many users eager-load `roles`
+            // and hit the first branch; single-user responses fall through.
+            'is_admin' => $this->relationLoaded('roles')
+                ? $this->roles->contains('name', 'admin')
+                : $this->hasRole('admin'),
             // Lets the app route an agency to its own dashboard instead of the
             // traveller home. Only resolved for agency accounts.
             'agency_slug' => $this->type === 'agency' ? $this->agency?->slug : null,

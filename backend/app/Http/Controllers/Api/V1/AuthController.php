@@ -9,6 +9,7 @@ use App\Http\Resources\UserResource;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -37,7 +38,18 @@ class AuthController extends Controller
      */
     public function login(LoginRequest $request): JsonResponse
     {
-        $result = $this->authService->login($request->validated());
+        $request->ensureIsNotRateLimited();
+
+        try {
+            $result = $this->authService->login($request->validated());
+        } catch (ValidationException $e) {
+            // Only wrong guesses count towards the limit — see LoginRequest.
+            $request->recordFailedAttempt();
+
+            throw $e;
+        }
+
+        $request->clearAttempts();
 
         return response()->json([
             'message' => 'User logged in successfully.',
@@ -45,6 +57,20 @@ class AuthController extends Controller
                 'user' => new UserResource($result['user']),
                 'token' => $result['token'],
             ],
+        ], 200);
+    }
+
+    /**
+     * The currently authenticated user.
+     *
+     * Lets a client re-read its own account without caching it forever — a
+     * suspension, a new verified badge or an edited profile all land here.
+     */
+    public function user(Request $request): JsonResponse
+    {
+        return response()->json([
+            'message' => 'User retrieved successfully.',
+            'data' => new UserResource($request->user()),
         ], 200);
     }
 
